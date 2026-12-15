@@ -8,6 +8,20 @@ type ParseFailure = {
 };
 type ParseResult<T> = ParseSuccess<T> | ParseFailure;
 
+function firstFieldErrors(error: z.ZodError): Record<string, string> {
+  const errors = new Map<string, string>();
+  for (const issue of error.issues) {
+    const field = issue.path[0];
+    if (field === undefined || typeof field === "symbol") continue;
+
+    const key = String(field);
+    if (!errors.has(key)) {
+      errors.set(key, issue.message);
+    }
+  }
+  return Object.fromEntries(errors);
+}
+
 /**
  * Converts FormData to a plain object, validates with a Zod schema,
  * and returns either the parsed data or a field-error map (first error per field).
@@ -23,15 +37,7 @@ export function parseFormData<T extends z.ZodType>(
     return { success: true, data: result.data };
   }
 
-  const fieldErrors = result.error.flatten().fieldErrors;
-  const errors: Record<string, string> = {};
-  for (const [key, messages] of Object.entries(fieldErrors)) {
-    if (messages && messages.length > 0) {
-      errors[key] = messages[0];
-    }
-  }
-
-  return { success: false, errors };
+  return { success: false, errors: firstFieldErrors(result.error) };
 }
 
 /**
@@ -66,13 +72,5 @@ export async function parseJsonBody<T extends z.ZodType>(
     return { success: true, data: result.data };
   }
 
-  const fieldErrors = result.error.flatten().fieldErrors;
-  const errors: Record<string, string> = {};
-  for (const [key, messages] of Object.entries(fieldErrors)) {
-    if (messages && messages.length > 0) {
-      errors[key] = messages[0];
-    }
-  }
-
-  return { success: false, errors };
+  return { success: false, errors: firstFieldErrors(result.error) };
 }
